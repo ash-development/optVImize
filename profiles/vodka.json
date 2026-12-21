@@ -1,0 +1,51 @@
+{
+  "id": "vodka",
+  "name": "VODKA",
+  "process": "vodka.exe",
+  "settings_files": ["%APPDATA%/app.skuza.vodka/data/*/settings.ini"],
+  "format": "ini",
+  "notes": "Frame-rate numbers in a capture include generated frames when frame_generation is on.",
+  "frame_generation": { "key": "frame_generation", "multiplier_key": "frame_generation" },
+  "knobs": {
+    "upscaler_mode": {
+      "label": "Upscaling mode",
+      "section": "picture",
+      "cost": ["gpu"],
+      "levels": ["native", "ultra_quality", "quality", "balanced", "performance", "ultra_performance"],
+      "verified": ["quality", "performance"],
+      "hint": "Each step down renders fewer pixels. Helps only when the GPU is the limit."
+    },
+    "texture_detail": {
+      "label": "Texture detail",
+      "section": "picture",
+      "cost": ["vram"],
+      "levels": ["full", "1 level down", "2 levels down"],
+      "verified": ["1 level down"],
+      "hint": "Mostly costs video memory, rarely frame rate."
+    },
+    "crowd_density": {
+      "label": "Crowd density",
+      "section": "picture",
+      "cost": ["cpu"],
+      "levels": ["100%", "80%", "60%", "40%", "20%"],
+      "verified": ["40%"],
+      "hint": "Fewer pedestrians means less CPU work per frame."
+    },
+    "traffic_density": {
+      "label": "Traffic density",
+      "section": "picture",
+      "cost": ["cpu"],
+      "levels": ["100%", "80%", "60%", "40%", "20%"],
+      "verified": ["40%"],
+      "hint": "Fewer vehicles means less CPU work per frame."
+    },
+    "draw_scale": {
+      "label": "Draw distance",
+      "section": "picture",
+      "cost": ["cpu", "gpu"],
+      "levels": ["100%", "75%", "50%", "25%"],
+      "verified": ["50%"],
+      "hint": "Shorter view distance cuts both CPU and GPU work."
+    }
+  }
+}

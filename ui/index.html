@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>optVImize</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{--bg:#0e1116;--panel:#161b22;--panel2:#1c232c;--line:#2a323d;--text:#e6edf3;--mute:#8b98a7;
+        --high:#ff6b6b;--medium:#ffb454;--low:#7aa2f7;--info:#8b98a7;--good:#56d364;--accent:#fa7828}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "Segoe UI",system-ui,sans-serif}
+  header{display:flex;align-items:center;gap:16px;padding:18px 28px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+  h1{font-size:20px;margin:0}
+  .sub{color:var(--mute);font-size:12px}
+  .grow{flex:1}
+  button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#1a0d00;font-weight:600}
+  button:disabled{opacity:.5;cursor:default}
+  main{padding:24px 28px 60px;max-width:1100px;margin:0 auto}
+  h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:30px 0 10px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+  .card.high{border-left:4px solid var(--high)} .card.medium{border-left:4px solid var(--medium)}
+  .card.low{border-left:4px solid var(--low)} .card.info{border-left:4px solid var(--info)} .card.good{border-left:4px solid var(--good)}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .pill{font-size:11px;padding:1px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+  .pill.high{color:var(--high);border-color:var(--high)} .pill.medium{color:var(--medium);border-color:var(--medium)}
+  .pill.good{color:var(--good);border-color:var(--good)}
+  .title{font-weight:600;font-size:15px}
+  .why{color:var(--mute);margin:6px 0 0}
+  ol{margin:8px 0 0 18px;padding:0} li{margin:3px 0}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line)}
+  th{color:var(--mute);font-weight:500}
+  .kv{display:grid;grid-template-columns:150px 1fr;gap:4px 12px}
+  .kv div:nth-child(odd){color:var(--mute)}
+  .empty{color:var(--mute);padding:40px 0;text-align:center}
+  .note{color:var(--mute);font-size:12px;margin-top:6px}
+  .msg{margin-top:8px;font-size:13px}
+  code{background:var(--panel2);padding:1px 6px;border-radius:5px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>optVImize</h1>
+    <div class="sub">Reads your PC and your game captures. Changes nothing unless you press Apply. Nothing is uploaded.</div>
+  </div>
+  <div class="grow"></div>
+  <button id="copy" disabled>Copy report</button>
+  <button id="scan" class="primary">Scan my PC</button>
+</header>
+<main id="main">
+  <div class="empty">Press <b>Scan my PC</b> to check your hardware, BIOS-level settings and recent CapFrameX captures.</div>
+</main>
+<script>
+const invoke = window.__TAURI__.core.invoke;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let last = null;
+
+function findingCard(f){
+  const steps = (f.fix||[]).length ? `<ol>${f.fix.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>` : '';
+  const apply = (f.changes||[]).map((c,i)=>
+    `<div class="row" style="margin-top:10px"><button data-apply='${esc(JSON.stringify(c))}'>Apply: ${esc(c.key)} = ${esc(c.value)}</button>
+     <span class="note">was "${esc(c.from)}"</span></div>`).join('');
+  return `<div class="card ${esc(f.severity)}">
+    <div class="row"><span class="pill ${esc(f.severity)}">${esc(f.severity==='good'?'OK':f.severity)}</span>
+      <span class="pill">${esc(f.category)}</span><span class="pill">${esc(f.confidence)}</span></div>
+    <div class="title" style="margin-top:6px">${esc(f.title)}</div>
+    <div class="why">${esc(f.why)}</div>${steps}${apply}<div class="msg"></div></div>`;
+}
+
+function render(d){
+  const s = d.system, gpu = (s.gpus||[])[0] || {}, nv = s.nvidia;
+  const ram = s.ram||{modules:[]};
+  const issues = d.findings.filter(f=>f.severity!=='good' && f.severity!=='info');
+  let h = `<h2>What to fix first</h2>`;
+  h += issues.length ? issues.map(findingCard).join('') : `<div class="card good"><div class="title">No problems found</div><div class="why">Nothing in the checks needs attention.</div></div>`;
+  const rest = d.findings.filter(f=>f.severity==='good'||f.severity==='info');
+  if(rest.length) h += `<h2>Good news and context</h2>` + rest.map(findingCard).join('');
+
+  h += `<h2>Your PC</h2><div class="card"><div class="kv">
+    <div>CPU</div><div>${esc(s.cpu.name)} (${s.cpu.cores} cores / ${s.cpu.threads} threads)</div>
+    <div>Graphics</div><div>${esc(gpu.name||'?')} · driver ${esc(nv?nv.driver:gpu.driver)}${nv?` · ${(nv.vram_mb/1024).toFixed(0)} GB`:''}</div>
+    <div>Display</div><div>${gpu.width}×${gpu.height} @ ${gpu.refresh_hz} Hz</div>
+    <div>Memory</div><div>${ram.total_gb} GB in ${ram.modules.length} stick(s)</div>
+    <div>Board / BIOS</div><div>${esc(s.board)} · BIOS ${esc(s.bios)}</div>
+    <div>Windows</div><div>${esc(s.os)} · power plan: ${esc(s.power_plan)}</div></div></div>`;
+  h += `<div class="card"><table><tr><th>Slot</th><th>Size</th><th>Rated</th><th>Running</th><th>Part</th></tr>${
+    ram.modules.map(m=>`<tr><td>${esc(m.slot)}</td><td>${m.gb} GB</td><td>${m.rated_mts} MT/s</td>
+      <td style="color:${m.running_mts<m.rated_mts*0.95?'var(--high)':'var(--good)'}">${m.running_mts} MT/s</td><td>${esc(m.part)}</td></tr>`).join('')}</table></div>`;
+
+  h += `<h2>Recent captures</h2>`;
+  if(d.captures.length){
+    h += `<div class="card"><table><tr><th>When</th><th>Length</th><th>Avg fps</th><th>1% low</th><th>≥50 ms</th><th>CPU thread</th><th>GPU</th><th>VRAM</th></tr>${
+      d.captures.map(c=>`<tr><td>${esc((c.when||c.file).slice(0,16).replace('T',' '))}</td><td>${c.seconds}s</td><td>${c.avg_fps}</td><td>${c.low1_fps}</td>
+      <td>${c.pct_over_50ms}%</td><td>${c.cpu_max_thread??'–'}%</td><td>${c.gpu_load??'–'}%</td><td>${c.vram_gb??'–'} GB</td></tr>`).join('')}</table>
+      <div class="note">Frame-rate numbers include generated frames when frame generation is on.</div></div>`;
+  } else h += `<div class="card"><div class="why">No CapFrameX captures found. Install CapFrameX and capture a few minutes of gameplay for a measured CPU/GPU diagnosis.</div></div>`;
+
+  h += `<h2>Games</h2>`;
+  if(d.games.length) h += d.games.map(g=>`<div class="card"><div class="row"><div class="title">${esc(g.name)}</div>
+      ${g.running?'<span class="pill medium">running — close it before applying changes</span>':''}<div class="grow"></div>
+      <button data-restore='${esc(JSON.stringify({path:g.path,process:g.process}))}'>Restore original settings</button></div>
+      <div class="note">${esc(g.path_display)}</div><div class="kv" style="margin-top:8px">${
+        Object.entries(g.settings).map(([k,v])=>`<div>${esc(k)}</div><div>${esc(v)}</div>`).join('')}</div><div class="msg"></div></div>`).join('');
+  else h += `<div class="card"><div class="why">No supported games found. Supported: VODKA.</div></div>`;
+
+  $('#main').innerHTML = h;
+}
+
+function report(d){
+  const s=d.system, gpu=(s.gpus||[])[0]||{}, L=[];
+  L.push('optVImize report','');
+  L.push(`CPU: ${s.cpu.name}`,`GPU: ${gpu.name} (driver ${s.nvidia?s.nvidia.driver:gpu.driver})`);
+  L.push(`Display: ${gpu.width}x${gpu.height} @ ${gpu.refresh_hz} Hz`);
+  L.push(`RAM: ${s.ram.total_gb} GB — `+s.ram.modules.map(m=>`${m.gb}GB ${m.running_mts}/${m.rated_mts} MT/s`).join(', '));
+  L.push(`Board: ${s.board}, BIOS ${s.bios}`,`Windows: ${s.os}, plan ${s.power_plan}`,'');
+  L.push('Findings:');
+  d.findings.forEach(f=>L.push(`- [${f.severity}] ${f.title}`));
+  return L.join('\n');
+}
+
+async function scan(){
+  const b=$('#scan'); b.disabled=true; b.textContent='Scanning…';
+  $('#main').innerHTML='<div class="empty">Reading hardware and captures… this takes a few seconds.</div>';
+  try{ last = await invoke('scan'); render(last); $('#copy').disabled=false; }
+  catch(e){ $('#main').innerHTML=`<div class="card high"><div class="title">Scan failed</div><div class="why">${esc(e)}</div></div>`; }
+  b.disabled=false; b.textContent='Scan again';
+}
+
+document.addEventListener('click', async ev=>{
+  const t=ev.target.closest('button'); if(!t) return;
+  const msg=t.closest('.card')?.querySelector('.msg');
+  if(t.dataset.apply){
+    const c=JSON.parse(t.dataset.apply);
+    try{ msg.textContent = await invoke('apply_change',{path:c.path,process:c.process,key:c.key,value:c.value}); msg.style.color='var(--good)'; t.disabled=true; }
+    catch(e){ msg.textContent=e; msg.style.color='var(--high)'; }
+  } else if(t.dataset.restore){
+    const c=JSON.parse(t.dataset.restore);
+    try{ msg.textContent = await invoke('restore_backup',c); msg.style.color='var(--good)'; }
+    catch(e){ msg.textContent=e; msg.style.color='var(--high)'; }
+  }
+});
+$('#scan').onclick=scan;
+$('#copy').onclick=async()=>{ if(!last) return; await navigator.clipboard.writeText(report(last)); $('#copy').textContent='Copied'; setTimeout(()=>$('#copy').textContent='Copy report',1500); };
+</script>
+</body>
+</html>
